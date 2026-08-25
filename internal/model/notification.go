@@ -40,6 +40,20 @@ type Notification struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
+// Clone 复制一份通知，使调用方与存储内部对象互不共享。
+// 复制可变字段（指针）后调用方修改不会影响存储中的原始记录。
+func (n *Notification) Clone() *Notification {
+	if n == nil {
+		return nil
+	}
+	out := *n
+	if n.SentAt != nil {
+		t := *n.SentAt
+		out.SentAt = &t
+	}
+	return &out
+}
+
 // Validate 校验通知字段。
 func (n *Notification) Validate() error {
 	n.TemplateID = strings.TrimSpace(n.TemplateID)

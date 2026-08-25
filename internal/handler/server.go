@@ -71,7 +71,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrNotFound):
 		httpx.NotFound(w, err.Error())
 	case errors.Is(err, store.ErrConflict):
-		httpx.InternalError(w, err.Error())
+		httpx.Conflict(w, err.Error())
 	default:
 		httpx.InternalError(w, err.Error())
 	}

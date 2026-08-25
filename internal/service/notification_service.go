@@ -93,15 +93,15 @@ func (s *Service) MarkFailed(id, reason string) (*model.Notification, error) {
 	return s.transitionNotification(id, model.NotificationFailed, reason)
 }
 
+// transitionNotification 转换通知状态。状态校验在存储层加锁后原子地重做，
+// 因此两个并发的终态回调（sent/failed）只会成功一个，另一个返回 ErrConflict。
 func (s *Service) transitionNotification(id, status, reason string) (*model.Notification, error) {
 	existing, err := s.store.GetNotification(id)
 	if err != nil {
 		return nil, err
 	}
-	if !model.CanNotificationTransition(existing.Status, status) {
-		return nil, model.NewValidationError("status", "通知状态不允许流转到 "+status)
-	}
 	now := time.Now()
+	// 在副本上构造新状态，存储层会在锁内重新校验当前状态是否仍允许该流转。
 	existing.Status = status
 	existing.Error = reason
 	existing.SentAt = &now
@@ -121,6 +121,7 @@ func (s *Service) RetryNotification(id string) (*model.Notification, error) {
 	if existing.Status != model.NotificationFailed {
 		return nil, model.NewValidationError("status", "仅失败通知可重试")
 	}
+	// 由存储层在锁内原子校验：failed -> pending。若并发已被流转到终态，返回 ErrConflict。
 	existing.Status = model.NotificationPending
 	existing.Error = ""
 	existing.SentAt = nil
