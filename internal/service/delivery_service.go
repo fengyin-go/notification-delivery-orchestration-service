@@ -27,11 +27,13 @@ func (s *Service) Dispatch(ctx context.Context, input DispatchInput) (*model.Del
 		UserID:         input.UserID,
 		ChannelID:      input.ChannelID,
 		Payload:        append([]byte(nil), input.Payload...),
-		Metadata:       input.Metadata,
-		Status:         model.DeliveryQueued,
-		Version:        1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		// Metadata 深拷贝：input 来自 handler 复用对象，若直接持有引用，
+		// 下一请求复用同一对象时会把本条记录的 metadata 改写成别人的值。
+		Metadata:  cloneMetadata(input.Metadata),
+		Status:    model.DeliveryQueued,
+		Version:   1,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 	if err := record.Validate(); err != nil {
 		return nil, err

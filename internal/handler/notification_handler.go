@@ -34,21 +34,22 @@ type dispatchRequest struct {
 
 func (s *Server) dispatchNotification(w http.ResponseWriter, r *http.Request) {
 	req := acquireDispatchRequest()
+	defer releaseDispatchRequest(req)
+	// 清空复用对象的所有字段：json.Decode 只覆盖请求体里出现的键，
+	// 缺省字段会残留上一条请求的数据（典型如省略 metadata 时继承前一条值）。
+	resetDispatchRequest(req)
 	if err := httpx.Decode(r, req); err != nil {
-		releaseDispatchRequest(req)
 		httpx.BadRequest(w, "请求体解析失败: "+err.Error())
 		return
 	}
-	releaseDispatchRequest(req)
-	if dispatchRequestReleaseHook != nil {
-		dispatchRequestReleaseHook()
-	}
+	// 拷贝出本次请求独占的数据后再交给 service：Dispatch 会阻塞等待下游，
+	// 若直接持有 req 的引用，下一条请求复用同一对象会把字段改写成别人的值。
 	input := service.DispatchInput{
 		NotificationID: req.NotificationID,
 		UserID:         req.UserID,
 		ChannelID:      req.ChannelID,
-		Payload:        []byte(req.Payload),
-		Metadata:       req.Metadata,
+		Payload:        append([]byte(nil), req.Payload...),
+		Metadata:       cloneStringMap(req.Metadata),
 	}
 	record, err := s.svc.Dispatch(r.Context(), input)
 	if err != nil {
@@ -56,6 +57,27 @@ func (s *Server) dispatchNotification(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.Created(w, record)
+}
+
+// resetDispatchRequest 把复用对象恢复到零值，避免上一条请求的残留字段污染本次解码。
+func resetDispatchRequest(req *dispatchRequest) {
+	req.NotificationID = ""
+	req.UserID = ""
+	req.ChannelID = ""
+	req.Payload = ""
+	req.Metadata = nil
+}
+
+// cloneStringMap 返回 map 的深拷贝；nil 输入返回 nil，保证调用方独占数据。
+func cloneStringMap(in map[string]string) map[string]string {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }
 
 func acquireDispatchRequest() *dispatchRequest {

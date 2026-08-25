@@ -55,5 +55,13 @@ func (d *Delivery) Clone() *Delivery {
 	}
 	out := *d
 	out.Payload = append([]byte(nil), d.Payload...)
+	// Metadata 是引用类型，浅拷贝会让多条记录共享同一个 map，
+	// 后续写入会把别的记录也改掉，必须深拷贝。
+	if d.Metadata != nil {
+		out.Metadata = make(map[string]string, len(d.Metadata))
+		for key, value := range d.Metadata {
+			out.Metadata[key] = value
+		}
+	}
 	return &out
 }
