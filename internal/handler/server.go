@@ -65,7 +65,9 @@ func (s *Server) recoveryMiddleware(next http.Handler) http.Handler {
 }
 
 func writeServiceError(w http.ResponseWriter, err error) {
-	err = errors.New(err.Error())
+	// 必须保留原始错误类型/包装链：ValidationError、ErrNotFound、ErrConflict 都可能被上层用
+	// fmt.Errorf("%w", err) 包裹。此前 errors.New(err.Error()) 会抹掉类型，导致校验错误被误判
+	// 为未知错误并返回 500，而非 400。
 	switch {
 	case model.IsValidationError(err):
 		httpx.BadRequest(w, err.Error())

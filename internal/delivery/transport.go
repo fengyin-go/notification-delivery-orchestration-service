@@ -3,6 +3,7 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
@@ -37,9 +38,11 @@ type TemporaryError struct{ Err error }
 func (e *TemporaryError) Error() string { return fmt.Sprintf("temporary delivery failure: %v", e.Err) }
 func (e *TemporaryError) Unwrap() error { return e.Err }
 
+// IsTemporary 判断错误（或其包装链）是否为临时投递失败。
+// 使用 errors.As 以兼容被 fmt.Errorf("%w", ...) 包裹的情况，避免调用方误把可重试错误当成终态。
 func IsTemporary(err error) bool {
-	_, ok := err.(*TemporaryError)
-	return ok
+	var t *TemporaryError
+	return errors.As(err, &t)
 }
 
 // MemoryTransport is deterministic and useful for local deployments.

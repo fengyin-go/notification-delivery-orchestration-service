@@ -1,5 +1,7 @@
 package model
 
+import "errors"
+
 // ValidationError 表示字段校验失败。
 type ValidationError struct {
 	Field   string
@@ -18,8 +20,10 @@ func NewValidationError(field, message string) error {
 	return &ValidationError{Field: field, Message: message}
 }
 
-// IsValidationError 判断是否为校验错误。
+// IsValidationError 判断错误（或其包装链）是否为校验错误。
+// 使用 errors.As 以兼容被 fmt.Errorf("%w", ...) 包裹的情况，
+// 否则服务层包裹过的校验错误会在 handler 层被误判为未知错误，导致返回 500 而非 400。
 func IsValidationError(err error) bool {
-	_, ok := err.(*ValidationError)
-	return ok
+	var ve *ValidationError
+	return errors.As(err, &ve)
 }

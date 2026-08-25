@@ -55,21 +55,21 @@ func (s *Service) runDelivery(ctx context.Context, record *model.Delivery) (*mod
 		if err := s.store.UpdateDelivery(record); err != nil {
 			return nil, err
 		}
-		err := s.transport.Send(ctx, delivery.Message{
+		transportErr := s.transport.Send(ctx, delivery.Message{
 			DeliveryID: record.ID,
 			UserID:     record.UserID,
 			ChannelID:  record.ChannelID,
 			Payload:    append([]byte(nil), record.Payload...),
 			Metadata:   cloneMetadata(record.Metadata),
 		})
-		if err != nil {
-			err = fmt.Errorf("transport attempt %d failed: %v", attempt, err)
-		}
-		if err == nil {
+		if transportErr == nil {
 			return s.finishDelivery(record, model.DeliveryDelivered, attempt, nil)
 		}
-		if !delivery.IsTemporary(err) || attempt == s.maxRetry() {
-			return s.finishDelivery(record, model.DeliveryFailed, attempt, err)
+		// 保留原始错误类型，以便 delivery.IsTemporary 能识别 TemporaryError；
+		// 此前用 fmt.Errorf("%v") 包裹会抹掉类型，导致临时失败被误判为终态。
+		if !delivery.IsTemporary(transportErr) || attempt == s.maxRetry() {
+			return s.finishDelivery(record, model.DeliveryFailed, attempt,
+				fmt.Errorf("transport attempt %d failed: %w", attempt, transportErr))
 		}
 		select {
 		case <-ctx.Done():
