@@ -17,8 +17,35 @@ type Message struct {
 	Metadata   map[string]string
 }
 
+// Clone 返回一份独立快照，Payload 底层数组与 Metadata 映射均与原值脱钩。
 func (m Message) Clone() Message {
-	return m
+	return Message{
+		DeliveryID: m.DeliveryID,
+		UserID:    m.UserID,
+		ChannelID: m.ChannelID,
+		Payload:   cloneBytes(m.Payload),
+		Metadata:  cloneStringMap(m.Metadata),
+	}
+}
+
+func cloneBytes(b []byte) []byte {
+	if b == nil {
+		return nil
+	}
+	out := make([]byte, len(b))
+	copy(out, b)
+	return out
+}
+
+func cloneStringMap(m map[string]string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }
 
 type Transport interface {
@@ -49,13 +76,17 @@ func (t *MemoryTransport) Send(ctx context.Context, message Message) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.messages = append(t.messages, message)
+	// 存档留一份独立快照，避免后续改动调用方数据回流到已投递消息。
+	t.messages = append(t.messages, message.Clone())
 	return nil
 }
 
 func (t *MemoryTransport) Messages() []Message {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	items := append([]Message(nil), t.messages...)
+	items := make([]Message, len(t.messages))
+	for i, m := range t.messages {
+		items[i] = m.Clone()
+	}
 	return items
 }

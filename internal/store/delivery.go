@@ -19,7 +19,8 @@ func (s *MemoryStore) GetDelivery(id string) (*model.Delivery, error) {
 	if !ok {
 		return nil, ErrNotFound
 	}
-	return delivery, nil
+	// 返回独立快照，避免调用方改动回流到历史记录。
+	return delivery.Clone(), nil
 }
 
 func (s *MemoryStore) ListDeliveries() []*model.Delivery {
@@ -27,7 +28,7 @@ func (s *MemoryStore) ListDeliveries() []*model.Delivery {
 	defer s.mu.RUnlock()
 	items := make([]*model.Delivery, 0, len(s.deliveries))
 	for _, delivery := range s.deliveries {
-		items = append(items, delivery)
+		items = append(items, delivery.Clone())
 	}
 	return items
 }

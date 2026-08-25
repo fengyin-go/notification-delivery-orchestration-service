@@ -49,10 +49,21 @@ func (d *Delivery) Validate() error {
 }
 
 // Clone transfers ownership of all mutable fields to the caller.
+// Payload 底层数组与 Metadata 映射均深拷贝，避免与原记录共享可变状态。
 func (d *Delivery) Clone() *Delivery {
 	if d == nil {
 		return nil
 	}
 	out := *d
+	if d.Payload != nil {
+		out.Payload = make([]byte, len(d.Payload))
+		copy(out.Payload, d.Payload)
+	}
+	if d.Metadata != nil {
+		out.Metadata = make(map[string]string, len(d.Metadata))
+		for k, v := range d.Metadata {
+			out.Metadata[k] = v
+		}
+	}
 	return &out
 }

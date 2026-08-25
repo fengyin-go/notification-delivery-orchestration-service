@@ -26,12 +26,14 @@ func (s *Service) Dispatch(ctx context.Context, input DispatchInput) (*model.Del
 		NotificationID: input.NotificationID,
 		UserID:         input.UserID,
 		ChannelID:      input.ChannelID,
-		Payload:        input.Payload,
-		Metadata:       input.Metadata,
-		Status:         model.DeliveryQueued,
-		Version:        1,
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		// 投递一旦生成即与调用方数据脱钩：payload 与 metadata 各自留一份
+		// 独立快照，调用方后续改动 buffer/map 不应再回流到投递记录、响应或下游消息。
+		Payload:   clonePayload(input.Payload),
+		Metadata:  cloneMetadata(input.Metadata),
+		Status:    model.DeliveryQueued,
+		Version:   1,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 	if err := record.Validate(); err != nil {
 		return nil, err
@@ -106,6 +108,24 @@ func (s *Service) maxRetry() int {
 	return s.cfg.MaxRetry
 }
 
+// clonePayload 返回一份与原切片底层数组互不影响的字节快照。
+func clonePayload(b []byte) []byte {
+	if b == nil {
+		return nil
+	}
+	out := make([]byte, len(b))
+	copy(out, b)
+	return out
+}
+
+// cloneMetadata 返回一份与原 map 互不影响的映射快照。
 func cloneMetadata(values map[string]string) map[string]string {
-	return values
+	if values == nil {
+		return nil
+	}
+	out := make(map[string]string, len(values))
+	for k, v := range values {
+		out[k] = v
+	}
+	return out
 }
